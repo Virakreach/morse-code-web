@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Two-Way Morse Control</title>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #121212;
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .dashboard {
+            background-color: #1e1e1e;
+            padding: 30px;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            text-align: center;
+        }
+        .status-box { color: #ff4757; font-weight: bold; margin-bottom: 20px; }
+        
+        .section {
+            background: #2a2a2a;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .display-box {
+            font-size: 2.5rem;
+            color: #00ffcc;
+            background: black;
+            padding: 10px;
+            border-radius: 5px;
+            min-height: 45px;
+            letter-spacing: 2px;
+            margin-bottom: 10px;
+        }
+        
+        .btn-group { display: flex; gap: 10px; justify-content: center; margin-top: 15px;}
+        button {
+            flex: 1;
+            padding: 15px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            background-color: #4facfe;
+            color: white;
+            transition: 0.2s;
+        }
+        button:active { background-color: #00f2fe; transform: scale(0.95); }
+        .btn-clear { background-color: #ff4757; font-size: 1.2rem; }
+        
+        .slider-group { margin-top: 20px; text-align: left;}
+        label { font-size: 1.1rem; color: #aaa; display: block; margin-bottom: 5px;}
+        input[type=range] { width: 100%; margin-bottom: 15px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div class="dashboard">
+        <h2>Morse Command Center</h2>
+        <div class="status-box" id="connection-status">Disconnected</div>
+        
+        <div class="section">
+            <h3 style="margin-top:0; color:#888;">Live Monitor</h3>
+            <div class="display-box" id="symbol-display">_</div>
+            <div class="display-box" id="text-display" style="color: #f1c40f;">_</div>
+        </div>
+
+        <div class="section">
+            <h3 style="margin-top:0; color:#888;">Remote Control</h3>
+            
+            <div class="btn-group">
+                <button onclick="sendCommand('DOT')">. (Dot)</button>
+                <button onclick="sendCommand('DASH')">- (Dash)</button>
+            </div>
+            
+            <div class="slider-group">
+                <label>Key Speed (<span id="spd-val">50</span>%)</label>
+                <input type="range" id="speedSlider" min="0" max="100" value="50" onchange="updateSlider('SPD', this.value)">
+                
+                <label>Buzzer Volume (<span id="vol-val">50</span>%)</label>
+                <input type="range" id="volSlider" min="0" max="100" value="50" onchange="updateSlider('VOL', this.value)">
+            </div>
+
+            <button class="btn-clear" style="width: 100%; margin-top: 10px;" onclick="sendCommand('CLEAR')">Wipe Screen</button>
+        </div>
+    </div>
+
+    <script>
+        const client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
+        const topicSend = "esp32/morse/cmd";
+        const topicRecv = "esp32/morse/data";
+
+        client.on('connect', () => {
+            const statusEl = document.getElementById("connection-status");
+            statusEl.innerText = "Online & Connected to ESP32";
+            statusEl.style.color = "#2ed573";
+            client.subscribe(topicRecv);
+        });
+
+        client.on('message', (topic, message) => {
+            const payload = message.toString();
+            if (payload === "CLEAR") {
+                document.getElementById("symbol-display").innerText = "_";
+                document.getElementById("text-display").innerText = "_";
+            } else if (payload.includes(".") || payload.includes("-")) {
+                document.getElementById("symbol-display").innerText = payload;
+            } else {
+                document.getElementById("symbol-display").innerText = "_";
+                document.getElementById("text-display").innerText = payload;
+            }
+        });
+
+        // Send Dot, Dash, or Clear commands
+        function sendCommand(cmd) {
+            client.publish(topicSend, cmd);
+            if(cmd === 'CLEAR') {
+                document.getElementById("symbol-display").innerText = "_";
+                document.getElementById("text-display").innerText = "_";
+            }
+        }
+
+        // Send Slider values (Speed / Volume)
+        function updateSlider(type, value) {
+            if(type === 'SPD') document.getElementById("spd-val").innerText = value;
+            if(type === 'VOL') document.getElementById("vol-val").innerText = value;
+            
+            client.publish(topicSend, type + ":" + value);
+        }
+    </script>
+</body>
+</html>
